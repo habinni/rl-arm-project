@@ -10,11 +10,11 @@ VEL_LIMIT = 10.0         # 관측 각속도 범위 [rad/s] (표 방식 이산화
 MAX_EPISODE_STEPS = 200  # 시간 제한 (4초)
 
 
-class PlanarArmEnv(gym.Env):   # MuJoCo 평면 로봇팔 reaching 환경
+class MyArmEnv(gym.Env):   # MuJoCo 평면 로봇팔 reaching 환경
     metadata = {"render_modes": ["rgb_array"], "render_fps": int(1 / (0.01 * FRAME_SKIP))}
 
     def __init__(self, n_joints=2, n_bins=5, noise_sigma=0.0, action_mode="flat",
-                 goal=GOAL, success_radius=0.03, reach_bonus=10.0, init_noise=0.05,
+                 goal=GOAL, success_radius=0.03, success_speed=0.5, reach_bonus=10.0, init_noise=0.05,
                  render_mode=None):
         if action_mode not in ("flat", "branch"):
             raise ValueError('action_mode는 "flat" 또는 "branch"')
@@ -25,7 +25,8 @@ class PlanarArmEnv(gym.Env):   # MuJoCo 평면 로봇팔 reaching 환경
         self.noise_sigma = float(noise_sigma)      # 모터 노이즈 σ
         self.action_mode = action_mode             # flat: Discrete(k^n), branch: MultiDiscrete([k]*n)
         self.goal = np.array(goal, dtype=np.float64)
-        self.success_radius = float(success_radius)   # 이 거리 안이면 도달
+        self.success_radius = float(success_radius)   # 도달 거리 기준 [m]
+        self.success_speed = float(success_speed)     # 도달 속도 기준 [m/s] (돌면서 스쳐 지나가는 경우 제외)
         self.reach_bonus = float(reach_bonus)         # 도달 보너스
         self.init_noise = float(init_noise)           # 시작 자세 무작위 폭
 
@@ -63,6 +64,11 @@ class PlanarArmEnv(gym.Env):   # MuJoCo 평면 로봇팔 reaching 환경
     def _tip(self):   # 팔 끝 (x, y)
         return self.data.site_xpos[self._tip_id][:2].copy()
 
+    def _tip_speed(self):   # 팔 끝 속력 [m/s]
+        vel = np.zeros(6)
+        mujoco.mj_objectVelocity(self.model, self.data, mujoco.mjtObj.mjOBJ_SITE, self._tip_id, vel, 0)
+        return float(np.linalg.norm(vel[3:5]))
+
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)   # self.np_random 시드 (노이즈도 이 RNG 사용)
         mujoco.mj_resetData(self.model, self.data)
@@ -91,9 +97,10 @@ class PlanarArmEnv(gym.Env):   # MuJoCo 평면 로봇팔 reaching 환경
 
         tip = self._tip()
         dist = float(np.linalg.norm(tip - self.goal))
-        success = dist < self.success_radius
+        speed = self._tip_speed()
+        success = dist < self.success_radius and speed < self.success_speed   # 목표 근처에서 거의 멈춰야 성공
         reward = -dist + (self.reach_bonus if success else 0.0)   # 매 스텝 -거리, 도달 시 보너스
-        info = {"distance": dist, "is_success": bool(success), "tip": tip,
+        info = {"distance": dist, "is_success": bool(success), "tip": tip, "tip_speed": speed,
                 "torque": self.data.actuator_force.copy(), "noise_scale": scale}
         return self._obs(), float(reward), bool(success), False, info   # 도달하면 terminated
 
@@ -109,12 +116,12 @@ class PlanarArmEnv(gym.Env):   # MuJoCo 평면 로봇팔 reaching 환경
             self._renderer = None
 
 
-gym.register(id="PlanarArm-v0", entry_point=PlanarArmEnv, max_episode_steps=MAX_EPISODE_STEPS)   # import 시 등록
+gym.register(id="MyArm-v0", entry_point=MyArmEnv, max_episode_steps=MAX_EPISODE_STEPS)   # import 시 등록
 
 
 if __name__ == "__main__":   # 관절 수별 무작위 행동 한 판
     for n in (2, 3, 4):
-        env = gym.make("PlanarArm-v0", n_joints=n)
+        env = gym.make("MyArm-v0", n_joints=n)
         s, info = env.reset(seed=0)
         total, steps = 0.0, 0
         while True:

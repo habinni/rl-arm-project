@@ -2,7 +2,7 @@ import argparse
 import os
 import numpy as np
 import gymnasium as gym
-import arm_env  # noqa: F401  "PlanarArm-v0" 등록
+import arm_env  # noqa: F401  "MyArm-v0" 등록
 from arm_env import VEL_LIMIT
 
 parser = argparse.ArgumentParser()
@@ -19,20 +19,20 @@ def check(name, cond, detail=""):   # 결과 한 줄 출력 + 기록
 
 
 for n in (2, 3, 4):   # 크기: 상태 2n, 행동 k^n / [k]*n
-    e = gym.make("PlanarArm-v0", n_joints=n)
-    b = gym.make("PlanarArm-v0", n_joints=n, action_mode="branch")
+    e = gym.make("MyArm-v0", n_joints=n)
+    b = gym.make("MyArm-v0", n_joints=n, action_mode="branch")
     check(f"n={n} 크기", e.observation_space.shape == (2 * n,) and e.action_space.n == 5 ** n
           and list(b.action_space.nvec) == [5] * n,
           f"상태 {e.observation_space.shape}, flat {e.action_space.n}, branch {[int(x) for x in b.action_space.nvec]}")
 
-u = gym.make("PlanarArm-v0", n_joints=3).unwrapped
+u = gym.make("MyArm-v0", n_joints=3).unwrapped
 ok = all(  # flat ↔ branch 변환 왕복 확인
     u.branch_to_flat(u.flat_to_branch(a)) == a for a in range(5 ** 3))
 check("flat ↔ branch 변환", ok, f"예: 0 → {u.flat_to_branch(0)}, 62 → {u.flat_to_branch(62)}, "
       f"124 → {u.flat_to_branch(124)}")
 
-ef = gym.make("PlanarArm-v0", n_joints=3)
-eb = gym.make("PlanarArm-v0", n_joints=3, action_mode="branch")
+ef = gym.make("MyArm-v0", n_joints=3)
+eb = gym.make("MyArm-v0", n_joints=3, action_mode="branch")
 sf, _ = ef.reset(seed=1)
 sb, _ = eb.reset(seed=1)
 rng = np.random.default_rng(0)
@@ -45,7 +45,7 @@ for _ in range(50):
 check("flat/branch 같은 결과", same)   # 같은 행동이면 같은 상태
 
 def rollout(seed, sigma):   # 시드 재현성 확인용 30 step
-    e = gym.make("PlanarArm-v0", n_joints=2, noise_sigma=sigma)
+    e = gym.make("MyArm-v0", n_joints=2, noise_sigma=sigma)
     s, _ = e.reset(seed=seed)
     e.action_space.seed(seed)
     out = []
@@ -56,7 +56,7 @@ def rollout(seed, sigma):   # 시드 재현성 확인용 30 step
 check("시드 재현성 (σ=0.2)", np.allclose(rollout(3, 0.2), rollout(3, 0.2)))
 
 for sigma in (0.0, 0.1, 0.2, 0.3):   # 노이즈 1+ε 평균·표준편차
-    e = gym.make("PlanarArm-v0", n_joints=2, noise_sigma=sigma)
+    e = gym.make("MyArm-v0", n_joints=2, noise_sigma=sigma)
     e.reset(seed=0)
     sc = []
     for _ in range(2000):
@@ -69,7 +69,7 @@ for sigma in (0.0, 0.1, 0.2, 0.3):   # 노이즈 1+ε 평균·표준편차
           f"1+ε 평균 {sc.mean():.3f}, 표준편차 {sc.std():.3f}")
 
 for n in (2, 3, 4):   # 무작위 20판: 성공률·거리·최대 각속도
-    e = gym.make("PlanarArm-v0", n_joints=n)
+    e = gym.make("MyArm-v0", n_joints=n)
     e.action_space.seed(0)
     succ, dists, vmax = 0, [], 0.0
     for k in range(20):
@@ -84,9 +84,22 @@ for n in (2, 3, 4):   # 무작위 20판: 성공률·거리·최대 각속도
     check(f"n={n} 무작위 20판", vmax < VEL_LIMIT,
           f"성공 {succ}/20, 최종 거리 평균 {np.mean(dists):.3f} m, 최대 각속도 {vmax:.1f} rad/s")
 
+import itertools
+for n, k in ((2, 5), (3, 5), (4, 3)):   # 한 행동만 계속 눌러서는 성공하지 못하는지 (전부 시험)
+    e = gym.make("MyArm-v0", n_joints=n, n_bins=k, action_mode="branch")
+    hits = 0
+    for a in itertools.product(range(k), repeat=n):
+        e.reset(seed=100)
+        while True:
+            _, _, te, tr, info = e.step(np.array(a))
+            if te or tr:
+                break
+        hits += info["is_success"]
+    check(f"n={n} k={k} 고정 행동으로 성공 안 함", hits == 0, f"성공한 고정 행동 {hits}/{k ** n}")
+
 import mujoco
 for n in (2, 3, 4):   # 도달 가능성: 손 제어기가 200 step 안에 닿는지
-    e = gym.make("PlanarArm-v0", n_joints=n, action_mode="branch")
+    e = gym.make("MyArm-v0", n_joints=n, action_mode="branch")
     u = e.unwrapped
     steps = []
     for k in range(5):
@@ -105,7 +118,7 @@ for n in (2, 3, 4):   # 도달 가능성: 손 제어기가 200 step 안에 닿�
 
 if not args.no_gif:   # 무작위 행동 GIF 저장
     from PIL import Image
-    e = gym.make("PlanarArm-v0", n_joints=args.n, render_mode="rgb_array")
+    e = gym.make("MyArm-v0", n_joints=args.n, render_mode="rgb_array")
     e.reset(seed=0)
     e.action_space.seed(0)
     frames = [e.render()]
