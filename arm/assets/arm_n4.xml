@@ -1,0 +1,53 @@
+<mujoco model="planar_arm_n4">
+  <option timestep="0.01" integrator="implicitfast" gravity="0 0 0"/>
+  <visual>
+    <global offwidth="1280" offheight="720"/>
+  </visual>
+  <default>
+    <geom contype="0" conaffinity="0"/>
+  </default>
+  <asset>
+    <texture name="grid" type="2d" builtin="checker" rgb1=".93 .93 .93" rgb2=".85 .85 .85"
+             width="256" height="256"/>
+    <material name="grid" texture="grid" texrepeat="8 8"/>
+  </asset>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" directional="true"/>
+    <camera name="top" pos="0 0 1.560" xyaxes="1 0 0 0 1 0" fovy="50"/>
+    <geom name="floor" type="plane" pos="0 0 -0.05" size="0.900 0.900 .1"
+          material="grid"/>
+    <geom name="base" type="cylinder" pos="0 0 -0.02" size=".03 .02" rgba=".2 .2 .2 1"/>
+    <site name="goal" pos="0.2 0.4 0" size=".025" rgba="1 .2 .2 .5"/>
+    
+      <body name="link0" pos="0 0 0">
+        <joint name="j0" type="hinge" axis="0 0 1" damping="0.05" armature="0.005"/>
+        <geom name="link0" type="capsule" fromto="0 0 0 0.150000 0 0" size=".015"
+              mass="0.150000" rgba=".2 .45 .85 1"/>
+        
+      <body name="link1" pos="0.150000 0 0">
+        <joint name="j1" type="hinge" axis="0 0 1" damping="0.05" armature="0.005"/>
+        <geom name="link1" type="capsule" fromto="0 0 0 0.150000 0 0" size=".015"
+              mass="0.150000" rgba=".95 .6 .15 1"/>
+        
+      <body name="link2" pos="0.150000 0 0">
+        <joint name="j2" type="hinge" axis="0 0 1" damping="0.05" armature="0.005"/>
+        <geom name="link2" type="capsule" fromto="0 0 0 0.150000 0 0" size=".015"
+              mass="0.150000" rgba=".3 .7 .35 1"/>
+        
+      <body name="link3" pos="0.150000 0 0">
+        <joint name="j3" type="hinge" axis="0 0 1" damping="0.05" armature="0.005"/>
+        <geom name="link3" type="capsule" fromto="0 0 0 0.150000 0 0" size=".015"
+              mass="0.150000" rgba=".8 .3 .6 1"/>
+        <site name="tip" pos="0.150000 0 0" size=".012" rgba="1 .1 .1 1"/>
+      </body>
+      </body>
+      </body>
+      </body>
+  </worldbody>
+  <actuator>
+    <motor name="m0" joint="j0" gear="0.3" ctrllimited="false"/>
+    <motor name="m1" joint="j1" gear="0.3" ctrllimited="false"/>
+    <motor name="m2" joint="j2" gear="0.3" ctrllimited="false"/>
+    <motor name="m3" joint="j3" gear="0.3" ctrllimited="false"/>
+  </actuator>
+</mujoco>
