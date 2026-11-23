@@ -27,6 +27,7 @@ ARM_FILE = "../arm/arm_env.py"          # A: 팔 환경 파일
 ARM_ID = "MyArm-v0"                     # A: gym.register 에 쓴 이름
 DQN = "../agents/train_dqn.py"          # B: DQN / Double DQN (--memory --batch --copy --double)
 TAB = "../agents/train_tabular.py"      # B: 표 방식 Q-learning
+STATE_BINS = "6"                        # 표 방식: 상태 차원마다 나눌 칸 수 (설계 문서 기준, B 기본값은 10)
 EPISODES = "500"                        # 11/22~23 시험 학습에서 정한 값으로 바꾼다
 
 
@@ -34,6 +35,10 @@ def ARM(n, k):
     """n관절, 관절당 토크 k단계 팔 환경을 가리키는 인자"""
     return ["--env-file", ARM_FILE, "--env", ARM_ID,
             "--env-kwargs", json.dumps({"n_joints": n, "n_bins": k}), "--episodes", EPISODES]
+
+
+def tab(n, k):
+    return ARM(n, k) + ["--state-bins", STATE_BINS]
 
 
 def dqn(n, k, memory=2000, batch=64, copy=50, double=False):
@@ -65,8 +70,8 @@ EXPERIMENTS = {
     # E1 자유도: 2/3/4관절 × 표 방식 / DQN / Double DQN (토크 5단계)
     #   4관절 표 방식은 표가 약 10억 칸이라 돌리지 않고 크기 계산만 보고
     "E1": [
-        dict(name="tab_n2_k5",  script=TAB, args=ARM(2, 5)),
-        dict(name="tab_n3_k5",  script=TAB, args=ARM(3, 5)),
+        dict(name="tab_n2_k5",  script=TAB, args=tab(2, 5)),
+        dict(name="tab_n3_k5",  script=TAB, args=tab(3, 5)),
         dict(name="dqn_n2_k5",  script=DQN, args=dqn(2, 5)),
         dict(name="dqn_n3_k5",  script=DQN, args=dqn(3, 5)),
         dict(name="dqn_n4_k5",  script=DQN, args=dqn(4, 5)),
