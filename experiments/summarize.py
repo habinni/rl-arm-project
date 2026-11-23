@@ -9,6 +9,10 @@
   처음 수렴한 에피소드 (수렴한 시드 수) : 평가 값이 goal 이상이 된 첫 에피소드. 시드 중 가장 빠른 것
   마지막 100판 평균 ± 표준편차          : 시드별 마지막 100판 평균을 구한 뒤, 시드 사이의 평균 ± 표준편차
   학습 시간                              : 시드 평균 (초)
+
+추가 두 열 (배웠다가 무너지는 경우를 가려내려고 넣음)
+  최고 100판   : 연속한 100판 평균 가운데 가장 높은 값. 시드 평균. "마지막 100판"보다 훨씬 높으면 배운 뒤 무너진 것
+  수렴 뒤 유지 : 처음 수렴한 뒤의 평가 가운데 goal 이상인 비율. 수렴한 시드만의 평균
 """
 import argparse
 import csv
@@ -51,27 +55,38 @@ if not groups:
     raise SystemExit("결과 파일이 없습니다: " + args.results)
 
 rows_out = []
-print(f"{'실험':24s} {'처음 수렴(시드)':>16s} {'마지막 100판 평균':>20s} {'학습 시간':>10s} {'판 수':>6s}")
+print(f"{'실험':24s} {'처음 수렴(시드)':>16s} {'마지막 100판 평균':>20s} {'최고 100판':>10s} {'수렴 뒤 유지':>12s} {'학습 시간':>10s} {'판 수':>6s}")
 for name, seeds in groups.items():
-    first, last100, times, n_epi = [], [], [], []
+    first, last100, times, n_epi, peak100, kept = [], [], [], [], [], []
     for seed, rows in sorted(seeds.items()):
         hit = [int(r["episode"]) for r in rows if r[args.metric] != "" and float(r[args.metric]) >= args.goal]
         if hit:
             first.append(min(hit))
+            after = [float(r[args.metric]) >= args.goal for r in rows
+                     if r[args.metric] != "" and int(r["episode"]) >= min(hit)]
+            kept.append(np.mean(after))
         vals = [float(r[args.curve]) for r in rows if r[args.curve] != ""]
         last100.append(np.mean(vals[-100:]) if vals else np.nan)
+        if len(vals) >= 100:
+            peak100.append(np.convolve(vals, np.ones(100) / 100, mode="valid").max())
+        elif vals:
+            peak100.append(np.mean(vals))
         times.append(float(rows[-1]["elapsed"]))
         n_epi.append(len(rows))
     conv = f"{min(first)} ({len(first)}/{len(seeds)})" if first else f"- (0/{len(seeds)})"
     mean, std = np.nanmean(last100), np.nanstd(last100)
-    print(f"{name:24s} {conv:>16s} {mean:>12.2f} ± {std:<6.2f} {np.mean(times):>8.0f}초 {min(n_epi):>6d}")
+    peak = np.mean(peak100) if peak100 else np.nan
+    keep = f"{np.mean(kept):.2f}" if kept else "-"
+    print(f"{name:24s} {conv:>16s} {mean:>12.2f} ± {std:<6.2f} {peak:>10.2f} {keep:>12s} {np.mean(times):>8.0f}초 {min(n_epi):>6d}")
     rows_out.append([name, min(first) if first else "", len(first), len(seeds),
-                     round(mean, 3), round(std, 3), round(np.mean(times), 1), min(n_epi)])
+                     round(mean, 3), round(std, 3), round(peak, 3), round(np.mean(kept), 3) if kept else "",
+                     round(np.mean(times), 1), min(n_epi)])
 
 with open(os.path.join(args.results, "summary.csv"), "w", newline="") as f:
     w = csv.writer(f)
     w.writerow(["name", "first_converged_episode", "n_converged", "n_seeds",
-                f"last100_{args.curve}_mean", f"last100_{args.curve}_std", "time_sec", "episodes"])
+                f"last100_{args.curve}_mean", f"last100_{args.curve}_std",
+                f"peak100_{args.curve}", "kept_after_convergence", "time_sec", "episodes"])
     w.writerows(rows_out)
 
 # 학습 곡선: 시드별 이동 평균을 구한 뒤 시드 사이의 평균(선)과 ±표준편차(띠)

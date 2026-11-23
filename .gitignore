@@ -224,3 +224,5 @@ __marimo__/
 
 results/*.pt
 results/*.done
+results_pilot/*.pt
+results_pilot/*.done
