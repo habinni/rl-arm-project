@@ -15,6 +15,10 @@
 
 기록 방식과 공통 인자는 experiments/train_qnet.py 와 같다.
 
+CSV 열: common.EpisodeLogger의 9개 열 + 맨 뒤 두 열
+  visited_states : 그 판이 끝났을 때까지 방문한 상태 칸 수 (누적)
+  visited_frac   : 방문한 상태 칸 수 / 전체 상태 칸 수 (state_bins^상태차원). 표를 얼마나 채웠는지
+
 실행 예 (experiments 폴더에서)
   python ../agents/train_tabular.py --env-file ../simlab/cartpole/cartpole_env.py --env MyCartPole-v0 \
       --seed 0 --out ../results/tab_cartpole_seed0.csv
@@ -30,7 +34,8 @@ import numpy as np
 import gymnasium as gym
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "experiments"))
-from common import load_env_file, greedy_evaluate, EpisodeLogger  # noqa: E402
+from common import load_env_file, greedy_evaluate  # noqa: E402
+from logger_plus import EpisodeLoggerPlus  # noqa: E402
 
 p = argparse.ArgumentParser()
 # 공통 인자 (train_qnet.py와 같음)
@@ -101,7 +106,8 @@ def discretize(s):
 
 
 Q = defaultdict(lambda: np.zeros(a_dim))                     # 방문한 칸만 저장
-table_size = args.state_bins ** s_dim * a_dim
+n_states = args.state_bins ** s_dim
+table_size = n_states * a_dim
 print(f"  상태 {s_dim}차원 × {args.state_bins}칸, 행동 {a_dim}개 → 표 전체 크기 {table_size:,}칸", flush=True)
 
 
@@ -110,7 +116,7 @@ def greedy(s):
     return int(np.argmax(Q[key])) if key in Q else 0         # 처음 보는 칸은 표를 키우지 않음
 
 
-logger = EpisodeLogger(args.out)
+logger = EpisodeLoggerPlus(args.out, ["visited_states", "visited_frac"])
 eps, best, recent = 1.0, -float("inf"), []
 s, info = env.reset(seed=args.seed)
 for episode in range(1, args.episodes + 1):
@@ -141,11 +147,11 @@ for episode in range(1, args.episodes + 1):
     if episode % args.eval_every == 0:
         evaluation = greedy_evaluate(greedy, args.env, env_kwargs, n=args.eval_n)
         best = max(best, evaluation[0])
-    logger.log(episode, length, ret, info.get("is_success"), eps, evaluation)
+    logger.log(episode, length, ret, info.get("is_success"), eps, evaluation,
+               extra=[len(Q), f"{len(Q) / n_states:.6g}"])
     recent.append(ret)
     if episode % 50 == 0:
         print(f"  {episode}판  최근 10판 보상 합 평균 {np.mean(recent[-10:]):.1f}  "
               f"최고 평가 {best:.1f}  ε {eps:.3f}  방문한 칸 {len(Q):,}", flush=True)
 logger.close()
-print(f"  방문한 상태 칸 {len(Q):,} / 전체 {args.state_bins ** s_dim:,} "
-      f"({len(Q) / args.state_bins ** s_dim:.4%})", flush=True)
+print(f"  방문한 상태 칸 {len(Q):,} / 전체 {n_states:,} ({len(Q) / n_states:.4%})", flush=True)

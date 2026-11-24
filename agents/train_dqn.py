@@ -10,6 +10,10 @@
 
   (N, B, C) = (1, 1, 1) 이면 Q-network와 같다 (9강 표의 'Q-network' 열)
 
+CSV 열: common.EpisodeLogger의 9개 열 + 맨 뒤 q_max
+  q_max : 그 판에서 학습할 때마다 뽑은 미니배치의 max_a q_w(s, a)를 평균한 값 (학습 전 판은 빈칸)
+          팔 과제는 한 판 보상 합이 10을 넘을 수 없으므로 q_max가 10을 넘으면 과대평가
+
 실행 예 (experiments 폴더에서)
   python ../agents/train_dqn.py --env-file ../simlab/cartpole/cartpole_env.py --env MyCartPole-v0 \
       --memory 2000 --batch 64 --copy 50 --seed 0 --out ../results/dqn_cartpole_seed0.csv
@@ -27,7 +31,8 @@ import torch.nn as nn
 import gymnasium as gym
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "experiments"))
-from common import load_env_file, greedy_evaluate, EpisodeLogger, to_tensor  # noqa: E402
+from common import load_env_file, greedy_evaluate, to_tensor  # noqa: E402
+from logger_plus import EpisodeLoggerPlus  # noqa: E402
 
 p = argparse.ArgumentParser()
 # 공통 인자 (train_qnet.py와 같음)
@@ -110,6 +115,7 @@ def model_learning():
     S, A, R, S1, D = memory.sample(args.batch)
     with torch.no_grad():
         Y = model(S)                                         # ŷ = q_w(s) → 훈련 목표의 바탕
+        q_max = Y.max(dim=1).values.mean().item()            # 기록용: 미니배치 max_a q_w(s, a)의 평균
         Y1 = target_model(S1)                                # ŷ′ = q_w⁻(s′) ← 목표 신경망
         if args.double:                                      # Double DQN: 고르기는 q_w, 매기기는 q_w⁻
             a1 = model(S1).argmax(dim=1, keepdim=True)
@@ -122,7 +128,7 @@ def model_learning():
     optimizer.zero_grad()
     loss.backward()
     optimizer.step()
-    return loss.item()
+    return loss.item(), q_max
 
 
 def greedy(s):
@@ -130,13 +136,13 @@ def greedy(s):
         return int(torch.argmax(model(to_tensor(s))))
 
 
-logger = EpisodeLogger(args.out)
+logger = EpisodeLoggerPlus(args.out, ["q_max"])
 eps, best, recent, n_update = 1.0, -float("inf"), [], 0
 s, info = env.reset(seed=args.seed)
 for episode in range(1, args.episodes + 1):
     if episode > 1:
         s, info = env.reset()
-    length, ret = 0, 0.0
+    length, ret, q_maxes = 0, 0.0, []
     while True:
         if np.random.random() < eps:                         # ε-greedy
             a = np.random.randint(a_dim)
@@ -145,7 +151,8 @@ for episode in range(1, args.episodes + 1):
         s1, r, terminated, truncated, info = env.step(a)
         memory.push(s, a, float(r), s1, float(terminated))   # 종료 표시는 terminated만
         if len(memory) >= LEARN_START:
-            model_learning()
+            _, q_max = model_learning()
+            q_maxes.append(q_max)
             n_update += 1
             if n_update % args.copy == 0:                    # C번 갱신마다 w⁻ ← w
                 target_model.load_state_dict(model.state_dict())
@@ -162,9 +169,10 @@ for episode in range(1, args.episodes + 1):
         if evaluation[0] > best:                             # 평가가 가장 좋았던 신경망을 저장
             best = evaluation[0]
             torch.save(model.state_dict(), args.out[:-4] + "_best.pt")
-    logger.log(episode, length, ret, info.get("is_success"), eps, evaluation)
+    q_max = round(float(np.mean(q_maxes)), 4) if q_maxes else None
+    logger.log(episode, length, ret, info.get("is_success"), eps, evaluation, extra=[q_max])
     recent.append(ret)
     if episode % 50 == 0:
         print(f"  {episode}판  최근 10판 보상 합 평균 {np.mean(recent[-10:]):.1f}  "
-              f"최고 평가 {best:.1f}  ε {eps:.3f}", flush=True)
+              f"최고 평가 {best:.1f}  ε {eps:.3f}  q_max {q_max if q_max is not None else '-'}", flush=True)
 logger.close()
