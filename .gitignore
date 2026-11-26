@@ -226,3 +226,5 @@ results/*.pt
 results/*.done
 results_pilot/*.pt
 results_pilot/*.done
+results_check/
+results_e0_battery/

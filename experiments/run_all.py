@@ -1,6 +1,7 @@
 """실험 묶음을 차례로 실행 (C 담당)
 
-실행:  python run_all.py cartpole_check          ← 아래 EXPERIMENTS의 이름 (cartpole_check / E0 / E1 / E2)
+실행:  python run_all.py cartpole_check          ← 아래 EXPERIMENTS의 이름 (cartpole_check / E0 / E1 / E1b / E2 / all)
+       python run_all.py all --keep-going        ← 본 실험 전부, 시드 5개 (밤새 돌릴 때)
        python run_all.py E1 --seeds 0 1 2
        python run_all.py E1 --dry                ← 실제로 돌리지 않고 명령만 출력
        python run_all.py E1 --only dqn_n3 ddqn_n3  ← 이름이 이 글자로 시작하는 실험만 (나눠 돌릴 때)
@@ -80,19 +81,36 @@ EXPERIMENTS = {
         dict(name="tab_n3_k5", script=TAB, args=tab(3, 5)),
     ] + grid(5),
 
+    # E1b 표 방식 칸 수: 2관절에서 상태 칸을 6 → 12 → 24로 늘린다 (표 크기 32,400 → 518,400 → 8,294,400칸)
+    #   칸이 거칠면 정밀하게 못 움직이고, 촘촘하면 표가 커져 채우지 못한다는 것을 보려는 실험. 6칸은 E1의 tab_n2_k5
+    "E1b": [
+        dict(name="tab_n2_k5_b12", script=TAB, args=ARM(2, 5) + ["--state-bins", "12"]),
+        dict(name="tab_n2_k5_b24", script=TAB, args=ARM(2, 5) + ["--state-bins", "24"]),
+    ],
+
     # E2 행동 수: 같은 관절 수에서 토크 3단계 (행동 9 / 27 / 81개)
     #   핵심 비교: n3_k5 (125개) vs n4_k3 (81개)
     "E2": grid(3),
 }
+# all = 본 실험 전부 (E0 → E1 → E1b → E2). 이름이 겹치는 실험은 한 번만 넣는다
+_seen, _all = set(), []
+for _key in ("E0", "E1", "E1b", "E2"):
+    for _run in EXPERIMENTS[_key]:
+        if _run["name"] not in _seen:
+            _seen.add(_run["name"])
+            _all.append(_run)
+EXPERIMENTS["all"] = _all
 
 p = argparse.ArgumentParser()
 p.add_argument("experiment", choices=list(EXPERIMENTS))
-p.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
+p.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
+p.add_argument("--keep-going", action="store_true", help="실패한 실험이 있어도 멈추지 않고 다음으로 (밤새 돌릴 때)")
 p.add_argument("--dry", action="store_true")
 p.add_argument("--only", nargs="*", default=[], help="이름이 이 글자로 시작하는 실험만")
 args = p.parse_args()
 
 os.makedirs(RESULTS, exist_ok=True)
+failed = []
 runs = [r for r in EXPERIMENTS[args.experiment]
         if not args.only or any(r["name"].startswith(o) for o in args.only)]
 jobs = [(run, seed) for run in runs for seed in args.seeds]      # 한 실험의 시드들은 같은 컴퓨터에서 연달아 돈다
@@ -110,7 +128,14 @@ for i, (run, seed) in enumerate(jobs, 1):
     code = subprocess.call(cmd, cwd=HERE)
     if code != 0:
         print(f"   실패 (종료 코드 {code}) — 위 오류를 확인하고 다시 실행하면 이 실험부터 이어서 돈다")
-        sys.exit(code)
+        if not args.keep_going:
+            sys.exit(code)
+        failed.append(os.path.basename(out))
+        continue
     open(done_mark, "w").close()
-    print(f"   완료 {time.time() - t0:.0f}초")
-print("끝. 표와 그래프:  python summarize.py")
+    print(f"   완료 {time.time() - t0:.0f}초", flush=True)
+if failed:
+    print(f"실패한 실험 {len(failed)}개 (같은 명령을 다시 넣으면 이것만 다시 돈다):")
+    for name in failed:
+        print("  ", name)
+print("끝. 표와 그래프:  python summarize.py --metric eval_success --goal 0.8 --curve success")
