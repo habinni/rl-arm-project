@@ -30,10 +30,11 @@ rl-arm-project/
 
 ## 실행 방법
 
-수업 환경(conda `simlab`: Python 3.12, PyTorch, MuJoCo 3.17, Gymnasium)에서 실행한다.
+Python 3.12에서 실행한다 (수업 conda 환경 `simlab`과 같은 버전). 처음 한 번은 패키지를 설치한다.
 
 ```bash
-conda activate simlab
+pip install -r requirements.txt   # gymnasium, matplotlib, mujoco, numpy, torch (버전은 파일 참고)
+conda activate simlab             # 수업 환경을 쓰는 경우
 
 # 1. 학습 (E0, E1, E1b, E2를 시드 0~4로, 모두 155회)
 cd experiments
@@ -58,6 +59,29 @@ python eval_noise.py --models ../results/ddqn_n*_k3_c500_seed*_best.pt \
 
 학습된 모델 파일(`*_best.pt`)은 용량 때문에 저장소에 올리지 않았다. 4번은 1번을 먼저 돌려야 한다.
 
+### 보완 실험 (11/28~29)
+
+```bash
+cd experiments
+python run_all.py E4           # 4관절 K5: 신경망 128 / 6000 에피소드
+python run_all.py E5           # σ=0.3 노이즈 환경에서 학습
+python run_all.py E6           # 다른 목표 위치 (0.0, 0.45)
+python run_all.py E1 --only dqn_n3_k5 ddqn_n3_k5 --seeds 5 6 7 8 9                          # 시드 추가
+python run_all.py E2 --only dqn_n3_k3 ddqn_n3_k3 dqn_n4_k3 ddqn_n4_k3 --seeds 5 6 7 8 9     # 시드 추가
+python run_all.py E1 --only ddqn_n4_k5_c500 --seeds 5 6 7 8 9                               # 시드 추가
+
+cd ../arm   # E5 모델의 노이즈 평가 (E3와 같은 방식)
+python eval_noise.py --models ../results/ddqntn03_n*_k3_c500_seed*_best.pt \
+    --sigmas 0 0.1 0.2 0.3 0.5 0.7 1.0 --out ../results/noise_ddqntn03_k3_c500.csv
+
+cd ../experiments   # 과대평가와 성능 붕괴의 시간 순서 (학습 없이 CSV만 읽음)
+python timing_analysis.py
+python timing_analysis.py --win 20 --conds dqn_n3_k5_c50 dqn_n3_k5_c500 ddqn_n3_k5_c50 \
+    --out ../results/timing_analysis_win20.csv
+```
+
+`noise_ddqn_k3_c500_high.csv`의 `success_drop` 열은 그 실행의 첫 σ(0.5) 대비라, 하락폭은 σ=0 성공률로 직접 계산한다.
+
 ## 실험
 
 | 묶음 | 내용 |
@@ -67,6 +91,11 @@ python eval_noise.py --models ../results/ddqn_n*_k3_c500_seed*_best.pt \
 | E1b | 2관절 표 방식, 차원당 칸 수 6 / 12 / 24 |
 | E2 | 2/3/4관절 × {DQN, Double DQN}, 토크 3단계 (행동 9 / 27 / 81개) |
 | E3 | 학습된 Double DQN(C=500, K=3) 모델에 모터 곱셈 노이즈 σ = 0~1.0 (0, 0.1, 0.2, 0.3, 0.5, 0.7, 1.0)를 넣어 평가 |
+| E4 | 4관절 K5 Double DQN(C=500)을 신경망 128-128, 또는 6000 에피소드로 학습 (실패가 용량·학습량 때문인지 확인) |
+| E5 | Double DQN(C=500, K=3)을 σ = 0.3 노이즈 환경에서 학습한 뒤 E3와 같은 σ로 평가 |
+| E6 | 목표를 (0.0, 0.45)로 바꿔 3관절 K5의 네 설정을 학습 (결론이 목표 하나에만 해당하는지 확인) |
+
+3관절 이상 조건 중 결론에 쓰는 것(3관절 K3·K5, 4관절 K3, 4관절 K5 Double DQN C=500)은 시드 5~9를 추가해 시드 10개로도 확인했다.
 
 DQN과 Double DQN은 target 복사 주기 C = 50과 500 두 가지로 모두 돌린다.
 
@@ -80,7 +109,7 @@ DQN과 Double DQN은 target 복사 주기 C = 50과 500 두 가지로 모두 돌
 | 리플레이 메모리 / 배치 | 2000 / 64 |
 | target 복사 주기 C | 50, 500 |
 | 표 방식 상태 칸 수 | 차원마다 6 |
-| 시드 | 0, 1, 2, 3, 4 |
+| 시드 | 0, 1, 2, 3, 4 (일부 조건은 5~9 추가) |
 
 ## 결과 파일 이름
 
@@ -89,3 +118,5 @@ DQN과 Double DQN은 target 복사 주기 C = 50과 500 두 가지로 모두 돌
 예: `dqn_n3_k5_c500_seed0.csv` = DQN, 3관절, 토크 5단계, 복사 주기 500, 시드 0
 
 방법: `tab`(표 방식), `qnet`, `target`, `replay`, `dqn`, `ddqn`
+
+보완 실험은 방법 이름에 표시를 붙인다: `ddqnh128`(신경망 128), `ddqnep6000`(6000 에피소드), `ddqntn03`(σ=0.3으로 학습), `dqng2`·`ddqng2`(두 번째 목표)
