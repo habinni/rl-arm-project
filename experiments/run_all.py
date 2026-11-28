@@ -1,6 +1,6 @@
 """실험 묶음을 차례로 실행 (C 담당)
 
-실행:  python run_all.py cartpole_check          ← 아래 EXPERIMENTS의 이름 (cartpole_check / E0 / E1 / E1b / E2 / all / E4 / E5)
+실행:  python run_all.py cartpole_check          ← 아래 EXPERIMENTS의 이름 (cartpole_check / E0 / E1 / E1b / E2 / all / E4 / E5 / E6)
        python run_all.py all --keep-going        ← 본 실험 전부, 시드 5개 (밤새 돌릴 때)
        python run_all.py E1 --seeds 0 1 2
        python run_all.py E1 --dry                ← 실제로 돌리지 않고 명령만 출력
@@ -36,11 +36,14 @@ EPS_DECAY = "0.9999"                    # 매 step ε에 곱함. 약 150판에 0
 COPIES = [50, 500]                      # target 복사 주기 C: 50은 수업 값, 500은 3·4관절이 무너지지 않은 값 → 둘 다 돌려 비교
 
 
-def ARM(n, k, episodes=EPISODES, noise=0.0):
-    """n관절, 관절당 토크 k단계 팔 환경을 가리키는 인자 (noise > 0이면 학습 때부터 모터 노이즈를 넣는다)"""
+def ARM(n, k, episodes=EPISODES, noise=0.0, goal=None):
+    """n관절, 관절당 토크 k단계 팔 환경을 가리키는 인자
+    noise > 0이면 학습 때부터 모터 노이즈를 넣고, goal을 주면 목표 위치를 바꾼다 (기본 목표는 (0.2, 0.4))"""
     kwargs = {"n_joints": n, "n_bins": k}
     if noise > 0:
         kwargs["noise_sigma"] = noise
+    if goal is not None:
+        kwargs["goal"] = list(goal)
     return ["--env-file", ARM_FILE, "--env", ARM_ID,
             "--env-kwargs", json.dumps(kwargs),
             "--episodes", str(episodes), "--eps-decay", EPS_DECAY]
@@ -50,9 +53,9 @@ def tab(n, k):
     return ARM(n, k) + ["--state-bins", STATE_BINS]
 
 
-def dqn(n, k, memory=2000, batch=64, copy=50, double=False, hidden=32, episodes=EPISODES, noise=0.0):
+def dqn(n, k, memory=2000, batch=64, copy=50, double=False, hidden=32, episodes=EPISODES, noise=0.0, goal=None):
     extra = ["--memory", str(memory), "--batch", str(batch), "--copy", str(copy), "--hidden", str(hidden)]
-    return ARM(n, k, episodes=episodes, noise=noise) + extra + (["--double"] if double else [])
+    return ARM(n, k, episodes=episodes, noise=noise, goal=goal) + extra + (["--double"] if double else [])
 
 
 def grid(k):
@@ -108,6 +111,15 @@ EXPERIMENTS = {
     "E5": [
         dict(name=f"ddqntn03_n{n}_k3_c500", script=DQN, args=dqn(n, 3, copy=500, double=True, noise=0.3))
         for n in (2, 3, 4)
+    ],
+
+    # E6 다른 목표 위치: 결론이 목표 (0.2, 0.4) 하나에만 해당하는지 확인
+    #   목표 (0.0, 0.45): 팔 뿌리에서 거리는 비슷하고(0.45 m), 시작 자세(팔이 +x 방향)에서 약 90도 돌아야 닿는 곳
+    #   결론이 가장 뚜렷한 3관절 K5에서 네 설정 (이름의 g2 = 두 번째 목표)
+    "E6": [
+        dict(name=f"{'ddqn' if double else 'dqn'}g2_n3_k5_c{c}", script=DQN,
+             args=dqn(3, 5, copy=c, double=double, goal=(0.0, 0.45)))
+        for double in (False, True) for c in COPIES
     ],
 }
 # all = 본 실험 전부 (E0 → E1 → E1b → E2). 이름이 겹치는 실험은 한 번만 넣는다

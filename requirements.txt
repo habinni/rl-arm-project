@@ -1,0 +1,7 @@
+# rl-arm-project 실행 환경 (Python 3.12, 수업 conda 환경 simlab과 같은 버전)
+# 설치: pip install -r requirements.txt
+gymnasium==1.4.0
+matplotlib==3.11.2
+mujoco==3.17.0
+numpy==2.5.5
+torch==2.15.0
