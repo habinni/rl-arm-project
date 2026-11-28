@@ -229,3 +229,4 @@ results_pilot/*.done
 results_check/
 results_e0_battery/
 .DS_Store
+simlab/
