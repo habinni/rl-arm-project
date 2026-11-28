@@ -1,6 +1,6 @@
 """실험 묶음을 차례로 실행 (C 담당)
 
-실행:  python run_all.py cartpole_check          ← 아래 EXPERIMENTS의 이름 (cartpole_check / E0 / E1 / E1b / E2 / all)
+실행:  python run_all.py cartpole_check          ← 아래 EXPERIMENTS의 이름 (cartpole_check / E0 / E1 / E1b / E2 / all / E4 / E5)
        python run_all.py all --keep-going        ← 본 실험 전부, 시드 5개 (밤새 돌릴 때)
        python run_all.py E1 --seeds 0 1 2
        python run_all.py E1 --dry                ← 실제로 돌리지 않고 명령만 출력
@@ -36,20 +36,23 @@ EPS_DECAY = "0.9999"                    # 매 step ε에 곱함. 약 150판에 0
 COPIES = [50, 500]                      # target 복사 주기 C: 50은 수업 값, 500은 3·4관절이 무너지지 않은 값 → 둘 다 돌려 비교
 
 
-def ARM(n, k):
-    """n관절, 관절당 토크 k단계 팔 환경을 가리키는 인자"""
+def ARM(n, k, episodes=EPISODES, noise=0.0):
+    """n관절, 관절당 토크 k단계 팔 환경을 가리키는 인자 (noise > 0이면 학습 때부터 모터 노이즈를 넣는다)"""
+    kwargs = {"n_joints": n, "n_bins": k}
+    if noise > 0:
+        kwargs["noise_sigma"] = noise
     return ["--env-file", ARM_FILE, "--env", ARM_ID,
-            "--env-kwargs", json.dumps({"n_joints": n, "n_bins": k}),
-            "--episodes", EPISODES, "--eps-decay", EPS_DECAY]
+            "--env-kwargs", json.dumps(kwargs),
+            "--episodes", str(episodes), "--eps-decay", EPS_DECAY]
 
 
 def tab(n, k):
     return ARM(n, k) + ["--state-bins", STATE_BINS]
 
 
-def dqn(n, k, memory=2000, batch=64, copy=50, double=False):
-    extra = ["--memory", str(memory), "--batch", str(batch), "--copy", str(copy)]
-    return ARM(n, k) + extra + (["--double"] if double else [])
+def dqn(n, k, memory=2000, batch=64, copy=50, double=False, hidden=32, episodes=EPISODES, noise=0.0):
+    extra = ["--memory", str(memory), "--batch", str(batch), "--copy", str(copy), "--hidden", str(hidden)]
+    return ARM(n, k, episodes=episodes, noise=noise) + extra + (["--double"] if double else [])
 
 
 def grid(k):
@@ -91,6 +94,21 @@ EXPERIMENTS = {
     # E2 행동 수: 같은 관절 수에서 토크 3단계 (행동 9 / 27 / 81개)
     #   핵심 비교: n3_k5 (125개) vs n4_k3 (81개)
     "E2": grid(3),
+
+    # ── 11/28 보완 실험 (리뷰 대비). 이름의 방법 부분에 표시를 붙여 기존 결과와 섞이지 않게 한다 ──
+    # E4 4관절 K5 실패 원인 가르기: Double DQN C=500이 0.27에 그친 것이
+    #   신경망 용량 부족인지(은닉층 32 → 128), 학습량 부족인지(2000 → 6000 에피소드) 확인
+    "E4": [
+        dict(name="ddqnh128_n4_k5_c500",   script=DQN, args=dqn(4, 5, copy=500, double=True, hidden=128)),
+        dict(name="ddqnep6000_n4_k5_c500", script=DQN, args=dqn(4, 5, copy=500, double=True, episodes=6000)),
+    ],
+
+    # E5 노이즈를 넣고 학습: E3와 같은 Double DQN C=500, K=3을 σ=0.3 노이즈 환경에서 학습
+    #   → 학습 뒤 arm/eval_noise.py로 E3와 같은 σ에서 평가해 하락폭을 비교
+    "E5": [
+        dict(name=f"ddqntn03_n{n}_k3_c500", script=DQN, args=dqn(n, 3, copy=500, double=True, noise=0.3))
+        for n in (2, 3, 4)
+    ],
 }
 # all = 본 실험 전부 (E0 → E1 → E1b → E2). 이름이 겹치는 실험은 한 번만 넣는다
 _seen, _all = set(), []
