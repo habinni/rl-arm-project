@@ -47,7 +47,7 @@ plt.rcParams.update({
     "pdf.fonttype": 42,
 })
 
-CONDS = [(2, 3), (2, 5), (3, 3), (3, 5), (4, 3), (4, 5)]            # (관절 수, 토크 단계)
+CONDS = [(2, 3), (2, 5), (3, 3), (3, 5), (4, 3), (4, 5)]            # (관절 수, 관절별 행동 개수 K)
 METHODS = [("dqn", 50), ("dqn", 500), ("ddqn", 50), ("ddqn", 500)]  # (방법, 복사 주기)
 NAME = {"dqn": "DQN", "ddqn": "Double DQN"}
 COLOR = {"dqn": BLUE, "ddqn": ORANGE}
@@ -176,7 +176,7 @@ def fig_main():
         ax.tick_params(length=0)
     axes[1].set_xticks(x0)
     axes[1].set_xticklabels([f"{n} joints, K={k}\n({k ** n} actions)" for n, k in CONDS])
-    handles = [Patch(label=f"{NAME[m]}, C={c}", **bar_style(m, c)) for m, c in METHODS]
+    handles = [Patch(label=f"{NAME[m]} (C = {c})", **bar_style(m, c)) for m, c in METHODS]
     axes[0].legend(handles=handles, ncol=4, loc="lower center", bbox_to_anchor=(0.5, 1.02),
                    frameon=False, handlelength=1.6, columnspacing=1.4)
     fig.subplots_adjust(hspace=0.16)
@@ -236,8 +236,8 @@ def fig_curves():
 def fig_e0():
     series = [
         ("qnet_n2_k5", "Q-network", dict(color=AQUA, linestyle=(0, (1, 1.2)), linewidth=1.4)),
-        ("target_n2_k5", "+ target only", dict(color=YELLOW, linestyle=(0, (5, 1.5, 1, 1.5)), linewidth=1.4)),
-        ("replay_n2_k5", "+ replay only", dict(color=ORANGE, linestyle=(0, (4, 2)), linewidth=1.4)),
+        ("target_n2_k5", "Target network only", dict(color=YELLOW, linestyle=(0, (5, 1.5, 1, 1.5)), linewidth=1.4)),
+        ("replay_n2_k5", "Experience replay only", dict(color=ORANGE, linestyle=(0, (4, 2)), linewidth=1.4)),
         ("dqn_n2_k5_c50", "DQN (both)", dict(color=BLUE, linestyle="-", linewidth=1.4)),
     ]
     curves(series, "fig_e0.pdf", "2 joints, K=5 (25 actions)")
@@ -254,7 +254,7 @@ def fig_scatter():
                 xs += list(st["over_all"]); ys += list(st["last_all"])
         ax.scatter(xs, ys, s=16, marker="o" if method == "dqn" else "^", linewidths=0.9,
                    facecolors=COLOR[method] if c == 500 else "white", edgecolors=COLOR[method],
-                   label=f"{NAME[method]}, C={c}", zorder=3, alpha=0.9)
+                   label=f"{NAME[method]} (C = {c})", zorder=3, alpha=0.9)
     ax.set_xlabel(f"Fraction of episodes with $q_{{max}}$ > {args.q_bound:g}")
     ax.set_ylabel("Success rate (last 100 episodes)")
     ax.set_xlim(-0.04, 1.04); ax.set_ylim(-0.04, 1.04)
@@ -284,8 +284,8 @@ def sci(v):
 
 def tables():
     L = ["% make_figures.py 가 만든 표. 숫자를 손으로 고치지 말고 스크립트를 다시 돌릴 것", ""]
-    e0 = [("qnet_n2_k5", "Q-network"), ("target_n2_k5", "+ target만"),
-          ("replay_n2_k5", "+ replay만"), ("dqn_n2_k5_c50", "DQN")]
+    e0 = [("qnet_n2_k5", "Q-network"), ("target_n2_k5", "타깃 네트워크만"),
+          ("replay_n2_k5", "경험 리플레이만"), ("dqn_n2_k5_c50", "DQN")]
     e0 = [(n, lab) for n, lab in e0 if n in S]
     if e0:
         L += ["% 표 1: 구성요소 비교 (2관절, 토크 5단계)",
@@ -293,33 +293,34 @@ def tables():
               "\\label{tab:e0}", "\\centering", "\\begin{tabular}{l" + "c" * len(e0) + "}", "\\hline",
               " & " + " & ".join(lab for _, lab in e0) + " \\\\", "\\hline",
               "처음 수렴한 에피소드 & " + " & ".join(conv(S[n]) for n, _ in e0) + " \\\\",
-              "마지막 100판 성공률 & " + " & ".join(pm(S[n]) for n, _ in e0) + " \\\\",
+              "마지막 100 에피소드 성공률 & " + " & ".join(pm(S[n]) for n, _ in e0) + " \\\\",
               "$q_{max}$ 최고값 & " + " & ".join(sci(S[n]["qpeak"]) for n, _ in e0) + " \\\\",
               "학습 시간 (초) & " + " & ".join(f"{S[n]['time']:.0f}" for n, _ in e0) + " \\\\",
               "\\hline", "\\end{tabular}", "\\end{table}", ""]
     L += ["% 표 2: 조건별 성공률과 과대평가 비율",
-          "\\begin{table*}[t]", "\\caption{마지막 100판 성공률(평균 $\\pm$ 표준편차)과, 괄호 안은 $q_{max}$가 한계를 넘은 판의 비율}",
-          "\\label{tab:main}", "\\centering", "\\begin{tabular}{lrcccc}", "\\hline",
-          "관절, 토크 단계 & 행동 수 & DQN, $C$=50 & DQN, $C$=500 & Double DQN, $C$=50 & Double DQN, $C$=500 \\\\", "\\hline"]
+          "\\begin{table*}[t]", "\\caption{마지막 100 에피소드 성공률(평균 $\\pm$ 표준편차)과, 괄호 안은 $q_{max}$가 한계를 넘은 에피소드의 비율. 시드 수는 칸마다 다르며 시드 열은 Double DQN ($C$ = 500) 기준}",
+          "\\label{tab:main}", "\\centering", "\\begin{tabular}{lrccccc}", "\\hline",
+          "관절 수, 관절별 행동 개수 $K$ & 행동 수 & 시드 & DQN ($C$ = 50) & DQN ($C$ = 500) & Double DQN ($C$ = 50) & Double DQN ($C$ = 500) \\\\", "\\hline"]
     for n, k in CONDS:
         cells = []
         for m, c in METHODS:
             st = S.get(key(m, n, k, c))
             cells.append(f"{pm(st)} ({st['over']:.2f})" if st and st["over"] is not None else (pm(st) if st else "--"))
-        L.append(f"{n}관절, $K$={k} & {k ** n} & " + " & ".join(cells) + " \\\\")
+        ns = S.get(key("ddqn", n, k, 500))
+        L.append(f"{n}관절, $K$={k} & {k ** n} & {ns['n'] if ns else '--'} & " + " & ".join(cells) + " \\\\")
     L += ["\\hline", "\\end{tabular}", "\\end{table*}", ""]
-    tab = [("tab_n2_k5", "2관절, 6칸", 6 ** 4 * 25), ("tab_n2_k5_b12", "2관절, 12칸", 12 ** 4 * 25),
-           ("tab_n2_k5_b24", "2관절, 24칸", 24 ** 4 * 25), ("tab_n3_k5", "3관절, 6칸", 6 ** 6 * 125)]
+    tab = [("tab_n2_k5", "2관절, 6칸", 6 ** 4), ("tab_n2_k5_b12", "2관절, 12칸", 12 ** 4),
+           ("tab_n2_k5_b24", "2관절, 24칸", 24 ** 4), ("tab_n3_k5", "3관절, 6칸", 6 ** 6)]
     tab = [t for t in tab if t[0] in S]
     if tab:
-        L += ["% 표 3: 표 방식", "\\begin{table}[t]", "\\caption{표 방식 Q-learning: 상태 칸 수에 따른 표 크기, 방문 비율, 성공률}",
+        L += ["% 표 3: 표 방식", "\\begin{table}[t]", "\\caption{표 방식 Q-learning: 상태 칸 수, 방문한 상태 칸의 비율, 성공률}",
               "\\label{tab:tabular}", "\\centering", "\\begin{tabular}{lrcc}", "\\hline",
-              "조건 & 표 크기 & 방문한 상태 칸 & 마지막 100판 성공률 \\\\", "\\hline"]
+              "조건 & 상태 칸 수 & 방문한 상태 칸 & 마지막 100 에피소드 성공률 \\\\", "\\hline"]
         for name, lab, size in tab:
             st = S[name]
             vis = f"{100 * st['visited']:.1f}\\%" if st["visited"] is not None else "--"
             L.append(f"{lab} & {size:,}".replace(",", "{,}").replace("관절{,}", "관절,") + f" & {vis} & {pm(st)} \\\\")
-        L += ["4관절, 6칸 & 약 10.5억 & \\multicolumn{2}{c}{(실행하지 않음)} \\\\", "\\hline", "\\end{tabular}", "\\end{table}", ""]
+        L += ["4관절, 6칸 & 약 168만 & \\multicolumn{2}{c}{(실행하지 않음)} \\\\", "\\hline", "\\end{tabular}", "\\end{table}", ""]
     path = os.path.join(args.out, "tables.tex")
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(L))
