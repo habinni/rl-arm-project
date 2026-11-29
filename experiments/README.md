@@ -1,64 +1,33 @@
 # experiments — 실험 실행·평가·정리 (C 담당)
 
-저장소 구조 (simlab은 교수님 코드 그대로, 수정하지 않음)
+여러 시드로 학습을 돌리고, 결과 CSV를 표·그림·통계로 정리하는 스크립트. 실행 순서는 저장소 맨 위 README를 본다.
 
-```
-rl-arm-project/
-├─ simlab/          교수님 제공 코드
-├─ arm/             팔 XML + Gymnasium 환경 (A)
-├─ agents/          표 방식, DQN, Double DQN (B)
-├─ experiments/     이 폴더 (C)
-│   ├─ common.py        공통 도구: 환경 파일 불러오기, 탐욕 평가, CSV 기록
-│   ├─ train_qnet.py    교수님 8강 Q-network 학습 루프 + CSV 기록 (기준선·형식 예시)
-│   ├─ run_all.py       실험 묶음을 시드별로 차례로 실행
-│   └─ summarize.py     교수님 9강 표 형식 요약 + 학습 곡선
-└─ results/         결과 CSV (모델 파일 .pt 는 올리지 않음)
-```
+| 파일 | 하는 일 |
+|---|---|
+| `common.py` | 공통 도구: 환경 파일 불러오기, 탐욕 평가, 에피소드별 CSV 기록 |
+| `train_qnet.py` | 교수님 8강 Q-network 학습 루프 + CSV 기록 (기준선, 카트폴 점검용) |
+| `run_all.py` | 실험 묶음(E0~E6)을 시드별로 차례로 실행. 끝난 실험은 건너뛴다 (`--dry`로 명령만 확인) |
+| `summarize.py` | 교수님 9강 표 형식 요약 → `../results/summary.csv`, 학습 곡선 `../results/curves.pdf` |
+| `make_figures.py` | 논문 그림(`../figures/fig_*.pdf`)과 표(`../figures/tables.tex`) |
+| `timing_analysis.py` | 붕괴한 시드에서 과대평가(q_max > 10) 시작과 성능 붕괴의 시간 순서 → `../results/timing_analysis*.csv` |
+| `confidence_interval.py` | 성공률의 95% 신뢰구간(t 분포)과 Double DQN(C=500) 대비 순열 검정 → `../results/confidence_interval.csv` |
 
-## 실행 (experiments 폴더에서, conda activate simlab 후)
+`timing_analysis.py`, `confidence_interval.py`, `make_figures.py`는 학습 없이 `results/`의 CSV만 읽는다.
 
-```bash
-python run_all.py cartpole_check          # 카트폴 Q-network 시드 0·1·2 (약 1~2분)
-python summarize.py                       # 표 + ../results/curves.pdf
-```
+## 결과 파일 이름
 
-확인한 결과 (시드 0·1·2, 500판): 처음 수렴 350번째 (2/3), 마지막 100판 평균 115 ± 21.
-교수님 9강 표의 Q-network (337 (1/5), 128 ± 36)와 같은 수준.
+`방법_조건_c복사간격_seed번호.csv` — 예: `dqn_n3_k5_c50_seed0.csv`, `ddqn_n4_k3_c500_seed7.csv`, `tab_n2_k5_seed1.csv`
 
-중간에 끊겨도 `run_all.py`를 다시 실행하면 끝난 실험은 건너뛰고 이어서 돈다.
+- 방법: `dqn`, `ddqn`, `tab`(표 방식), `qnet`·`target`·`replay`(E0)
+- 보완 실험: `ddqnh128`(은닉층 128-128), `ddqnep6000`(6000 에피소드), `ddqntn03`(σ=0.3에서 학습), `dqng2`·`ddqng2`(목표 (0.0, 0.45))
+- 열: `episode, length, ret, success, eps, eval_ret, eval_len, eval_success, elapsed, q_max`
 
-## 약속 1 — 환경 (A)
-
-- 환경 파일 하나를 불러오면 `gym.make(이름, **옵션)`이 되도록 `gym.register` 까지 넣기 (교수님 `cartpole_env.py` 방식)
-- 옵션은 생성자 인자로: `n_joints`(2/3/4), `n_bins`(3/5), `noise_sigma`(0~0.3)
-- 행동 공간은 `Discrete(n_bins ** n_joints)`, 관측은 실수 벡터 `Box`
-- 목표에 도달해서 끝나면 `terminated=True`. 시간 제한은 `max_episode_steps`로 (→ `truncated`)
-- **마지막 step의 `info`에 `is_success`(True/False)를 넣기** — 성공률을 여기서 읽는다
-- 같은 시드로 `reset(seed=...)` 하면 같은 시작 상태가 나와야 함
-
-## 약속 2 — 학습 스크립트 (B)
-
-`train_qnet.py`를 본보기로, 아래 두 가지만 지키면 `run_all.py`와 `summarize.py`가 그대로 붙는다.
-
-1. 인자: `--env`, `--env-file`, `--env-kwargs`(JSON), `--seed`, `--out`, `--episodes` (+ 방법별 인자: `--memory`, `--batch`, `--copy`, `--double` 등)
-2. 기록: `common.EpisodeLogger`로 에피소드마다 한 줄, `--eval-every` 판마다 `common.greedy_evaluate` 결과를 같이 기록
-
-target 계산의 종료 표시에는 `terminated`만 쓴다 (`truncated`는 종료가 아님).
-
-## 약속 3 — 파일 이름
-
-`방법_조건_seed번호.csv` — 예: `dqn_n3_k5_seed0.csv`, `tab_n2_k5_seed1.csv`, `ddqn_n4_k3_seed2.csv`
-(`run_all.py`의 EXPERIMENTS에 `name="dqn_n3_k5"`로 적으면 자동으로 붙는다)
-
-## 팔 환경용 요약 (환경이 올라온 뒤)
+## 카트폴 점검
 
 ```bash
-python summarize.py --metric eval_success --goal 0.8 --curve success
+python run_all.py cartpole_check          # 카트폴 Q-network 시드 0·1·2 (simlab/ 필요)
+python summarize.py
 ```
 
-## .gitignore 에 추가할 것
-
-```
-results/*.pt
-results/*.done
-```
+시드 0·1·2, 500 에피소드에서 처음 수렴 350번째 (2/3), 마지막 100 에피소드 평균 115 ± 21로
+교수님 9강 표의 Q-network (337 (1/5), 128 ± 36)와 같은 수준임을 확인했다.

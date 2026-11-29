@@ -19,7 +19,7 @@ rl-arm-project/
 ├─ agents/         학습 스크립트 (train_dqn.py: DQN·Double DQN, train_tabular.py: 표 방식)
 ├─ experiments/    여러 시드로 돌리고 표·그림으로 정리하는 스크립트
 ├─ results_pilot/  11/23 시험 학습 결과 (시드 1개, 설정을 정한 근거)
-├─ results/        본 실험 결과 (CSV 155개, 노이즈 평가, summary.csv)
+├─ results/        실험 결과 (시드별 CSV 265개, 노이즈 평가, summary.csv, 시간 순서·신뢰구간 분석)
 └─ figures/        논문 그림(PDF·PNG)과 표(tables.tex)
 ```
 
