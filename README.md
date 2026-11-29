@@ -78,6 +78,7 @@ cd ../experiments   # 과대평가와 성능 붕괴의 시간 순서 (학습 없
 python timing_analysis.py
 python timing_analysis.py --win 20 --conds dqn_n3_k5_c50 dqn_n3_k5_c500 ddqn_n3_k5_c50 \
     --out ../results/timing_analysis_win20.csv
+python confidence_interval.py   # 성공률 95% 신뢰구간과 Double DQN(C=500) 대비 순열 검정 (CSV만 읽음)
 ```
 
 `noise_ddqn_k3_c500_high.csv`의 `success_drop` 열은 그 실행의 첫 σ(0.5) 대비라, 하락폭은 σ=0 성공률로 직접 계산한다.
