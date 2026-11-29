@@ -229,7 +229,7 @@ def curves(series, fname, title):
 
 def fig_curves():
     n, k = re.match(r"n(\d)_k(\d)", args.cond).groups()
-    series = [(key(m, n, k, c), f"{NAME[m]}, C={c}", line_style(m, c)) for m, c in METHODS]
+    series = [(key(m, n, k, c), f"{NAME[m]} (C = {c})", line_style(m, c)) for m, c in METHODS]
     curves(series, f"fig_curves_{args.cond}.pdf", f"{n} joints, K={k} ({int(k) ** int(n)} actions)")
 
 
