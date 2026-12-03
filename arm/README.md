@@ -10,7 +10,7 @@ arm/
 ├─ test_arm_env.py    환경 점검 + 무작위 행동 GIF
 ├─ difficulty.py      환경 난이도 표 (무작위 행동, 손 제어기) → tables/difficulty.csv
 ├─ make_figure.py     2/3/4관절 팔 그림 → figures/arms.pdf, arms.png
-├─ eval_noise.py      학습된 모델의 모터 노이즈 평가 → tables/noise_eval.csv
+├─ eval_noise.py      학습된 모델의 모터 노이즈 평가 → --out으로 지정한 CSV (논문 결과는 ../results/noise_*.csv)
 ├─ assets/            arm_n2/3/4.xml (뷰어 확인용)
 ├─ figures/           무작위 행동 GIF, 팔 그림
 └─ tables/            난이도 표, 노이즈 평가 결과
@@ -35,7 +35,7 @@ import gymnasium as gym
 import arm_env
 
 env = gym.make("MyArm-v0", n_joints=3, n_bins=5, noise_sigma=0.1)   # Discrete(125)
-env = gym.make("MyArm-v0", n_joints=3, action_mode="branch")         # MultiDiscrete([5, 5, 5])
+env = gym.make("MyArm-v0", n_joints=3, action_mode="branch")         # MultiDiscrete([5, 5, 5]), 손 제어기·점검용
 s, info = env.reset(seed=0)
 s, r, terminated, truncated, info = env.step(a)
 ```
@@ -47,7 +47,8 @@ python eval_noise.py --models ../results/ddqn_n*_k3_c500_seed*_best.pt --out ../
 ```
 
 - 모델 크기(관절 수, 토크 단계, 은닉층)는 저장된 가중치에서 읽음 (`agents/train_dqn.py`의 신경망 구조와 같아야 함)
-- σ = 0, 0.1, 0.2, 0.3마다 100판, 탐욕 정책, σ마다 같은 시작 자세 (reset 시드 5000~5099)
+- σ마다 100 에피소드, 탐욕 정책, σ마다 같은 시작 자세 (reset 시드 5000~5099)
+- `--sigmas`의 기본값은 0, 0.1, 0.2, 0.3이다. 논문의 평가는 0.5, 0.7, 1.0을 더해 σ = 0~1.0으로 했다 (실행 명령은 저장소 맨 위 README)
 - 열: `model, method, n_joints, n_bins, copy, seed, sigma, episodes, success_rate, success_drop, final_dist_mean, steps_mean, return_mean`
 - `success_drop` = (σ=0 성공률 − 해당 σ 성공률) / σ=0 성공률
 
@@ -65,7 +66,7 @@ python eval_noise.py --models ../results/ddqn_n*_k3_c500_seed*_best.pt --out ../
 | `n_joints` | 2 | 관절 수 (2 / 3 / 4) |
 | `n_bins` | 5 | 관절당 토크 단계 수 k, ctrl = linspace(−1, 1, k) |
 | `noise_sigma` | 0.0 | 모터 노이즈 σ |
-| `action_mode` | `"flat"` | `"flat"`: Discrete(kⁿ), `"branch"`: MultiDiscrete([k]·n) |
+| `action_mode` | `"flat"` | `"flat"`: Discrete(kⁿ), `"branch"`: MultiDiscrete([k]·n). 논문의 학습 실험은 모두 `"flat"`이고, `"branch"`는 손 제어기와 환경 점검에서만 쓴다 |
 
 ## 환경 설정
 
