@@ -32,14 +32,18 @@ rl-arm-project/
 
 Python 3.12에서 실행한다 (수업 conda 환경 `simlab`과 같은 버전). 처음 한 번은 패키지를 설치한다.
 
+> **주의**: `results/`에는 논문에 쓴 결과 CSV가 이미 들어 있다. 저장소를 받은 직후
+> `python run_all.py all`을 실행하면 전체 학습을 처음부터 다시 돌리며 이 CSV를 덮어쓴다.
+> 명령만 확인하려면 `--dry`를 붙이고, 표와 그림만 다시 만들려면 2번부터 실행한다.
+
 ```bash
-pip install -r requirements.txt   # gymnasium, matplotlib, mujoco, numpy, torch (버전은 파일 참고)
 conda activate simlab             # 수업 환경을 쓰는 경우
+pip install -r requirements.txt   # gymnasium, matplotlib, mujoco, numpy, torch (버전은 파일 참고)
 
 # 1. 학습 (E0, E1, E1b, E2를 시드 0~4로, 모두 155회)
 cd experiments
 python run_all.py all --dry    # 실제로 돌리지 않고 명령만 확인
-python run_all.py all          # 끝난 실험은 건너뛰므로 끊겨도 같은 명령으로 이어서 돈다
+python run_all.py all          # 실행 중 끊기면 같은 명령으로 이어서 돈다 (끝난 실험은 .done 표시로 건너뜀)
 
 # 2. 표와 그림
 python summarize.py --metric eval_success --goal 0.8 --curve success   # 표, results/summary.csv
